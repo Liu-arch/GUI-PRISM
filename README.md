@@ -15,7 +15,7 @@ pip install -r requirements.txt
 python download_weights.py
 ```
 
-The private weights repository requires Hugging Face authentication. The checkpoint contains the PRISM head, LoRA adapters and implicit embeddings; the base model is `Qwen/Qwen3-VL-8B-Instruct`. Set `training.model` in `configs/prism.json` to its Hub ID or local directory.
+The checkpoint contains the PRISM head, LoRA adapters and implicit embeddings; the base model is `Qwen/Qwen3-VL-8B-Instruct`. Set `training.model` in `configs/prism.json` to its Hub ID or local directory.
 
 ## Evaluation
 

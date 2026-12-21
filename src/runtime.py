@@ -11,10 +11,10 @@ def input_for(enc,row,mode):
     with Image.open(row['image']) as im:
         image=im.convert('RGB')
         if mode=='trajectory':
-            rendered=common.prefix(enc.p,{'user':row.get('user',row.get('instruction'))},'A')
+            rendered=common.prefix(enc.p,{'user':row.get('user',row.get('instruction'))})
         else:
             defs=json.loads((Path(__file__).parent.parent/'configs/prompts.json').read_text())
-            system,user=prompts(mode,'A',{'image_size':image.size,'instruction':row.get('instruction',row.get('user'))},defs)
+            system,user=prompts(mode,{'image_size':image.size,'instruction':row.get('instruction',row.get('user'))},defs)
             messages=[{'role':'system','content':system},{'role':'user','content':[{'type':'image'},{'type':'text','text':user}]}]
             rendered=enc.p.apply_chat_template(messages,tokenize=False,add_generation_prompt=True)
         inp=enc.p(text=[rendered],images=[image],padding=False,truncation=False,return_tensors='pt')

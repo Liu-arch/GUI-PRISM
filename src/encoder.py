@@ -1,13 +1,13 @@
 """Portable final-checkpoint initialization; no historical training directories."""
-import torch,types
+import torch
 from torch import nn
 from transformers import Qwen3VLForConditionalGeneration
 from peft import LoraConfig,get_peft_model,get_peft_model_state_dict
 import common
 from latent_core import LatentPolicy
 def adapter_cpu(model):return {k:v.detach().cpu().clone() for k,v in get_peft_model_state_dict(model).items()}
-ab=types.SimpleNamespace(adapter_cpu=adapter_cpu)
-class FrozenC0:
+
+class PrismEncoder:
  def __init__(self,c,out,rank):
   t=c['training'];self.c=c;self.device=torch.device('cuda',rank)
   model,info=Qwen3VLForConditionalGeneration.from_pretrained(t['model'],local_files_only=False,dtype=torch.bfloat16,device_map={'':rank},attn_implementation=t.get('attention','sdpa'),output_loading_info=True)

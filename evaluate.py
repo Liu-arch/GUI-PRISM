@@ -26,10 +26,7 @@ def main():
             observable={k:row[k] for k in ['id','image','user','instruction','system'] if k in row}
             rec=e.predict(observable,a.benchmark);rec['id']=row['id']
             if a.benchmark!='action':
-                if c.get('format')=='native':
-                    from native_prompt import native_action
-                    action,error=native_action(rec['raw_response_text']);parsed={'pred_action':action,'parse_error':error}
-                else:parsed=parse(rec['raw_response_text'],a.benchmark,'A')
+                parsed=parse(rec['raw_response_text'],a.benchmark)
                 rec['correct']=bool(correct(row,parsed,a.benchmark));correct_n+=rec['correct'];scored+=1
             times.append(rec['batch_latency_seconds']);tokens.append(rec['generated_tokens'])
             f.write(json.dumps(rec,ensure_ascii=False)+'\n');f.flush()

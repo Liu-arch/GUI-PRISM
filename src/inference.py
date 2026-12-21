@@ -1,7 +1,7 @@
 import json,time,torch
 from runtime import text_value,TEXT_TYPES
 @torch.no_grad()
-def predict_v22(mod,inputs,benchmark=None):
+def predict_action(mod,inputs,benchmark=None):
  enc=mod.enc;assert not mod.training
  inputs={k:v.to(enc.device) for k,v in inputs.items()}
  plen=inputs['input_ids'].shape[1];torch.cuda.synchronize();start=time.time()
@@ -17,4 +17,4 @@ def predict_v22(mod,inputs,benchmark=None):
  return dict(raw_response_text=raw,action=action,head_audit=audit,**note,generated_tokens=note['tokens'],
   at_token_limit=note['tokens']>=1024 and bool(note['parameter_error']),batch_latency_seconds=time.time()-start,
   encoder_seconds=elapsed,structured_head_seconds=0.,timing_note='Backbone and query head interleaved; reported jointly under encoder_seconds',
-  prediction_mode='v22_structured_head',batch_size=1,latent_count=8,latent_injection_verified=True)
+  prediction_mode='prism_structured_head',batch_size=1,latent_count=8,latent_injection_verified=True)

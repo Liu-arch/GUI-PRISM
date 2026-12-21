@@ -1,18 +1,13 @@
 import json,re,math
-def formats(arm):
- fields=['action_type','value','point_2d']
- if arm=='B':fields=['action_description','action_target']+fields
- return fields
 
-def prompts(benchmark,arm,observable,definitions):
+ACTION_FIELDS = ["action_type", "value", "point_2d"]
+
+def prompts(benchmark,observable,definitions):
  # Only these observable keys are read. No target coordinates/refusal labels.
  w,h=observable['image_size'];ins=observable['instruction']
  system=definitions[benchmark]['system']
  start=definitions[benchmark]['user_start'].format(width=w,height=h,instruction=ins)
  schema={}
- if arm=='B':
-  schema['action_description']='a short description of the requested operation or refusal reason'
-  schema['action_target']='a short description of the target UI element, or None if absent'
  schema.update(action_type='Click or Terminate' if benchmark=='osworldg' else 'Click',
                value='None for Click; a brief refusal reason for Terminate' if benchmark=='osworldg' else 'None',
                point_2d=['x','y'])
@@ -45,11 +40,11 @@ def payload(raw):
    except ValueError:pass
  return None
 
-def parse(raw,benchmark,arm,compatible=False):
+def parse(raw,benchmark,compatible=False):
  native=payload(raw);out=dict(native_action=native,pred_action={},parse_error=None,compatibility_coordinate_field=None)
  thinking=bool(re.search(r'</?(?:thinking|think|thought)>',raw,re.I))
  out['thinking_present']=thinking
- out['schema_fields_match']=isinstance(native,dict) and list(native)==formats(arm)
+ out['schema_fields_match']=isinstance(native,dict) and list(native)==ACTION_FIELDS
  if native is None:out['parse_error']='unable_to_parse_answer_json';return out
  kind=re.sub('[^a-z]','',str(native.get('action_type','')).lower())
  out['action_type_valid']=kind in (['click','terminate'] if benchmark=='osworldg' else ['click'])

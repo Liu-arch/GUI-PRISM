@@ -1,24 +1,20 @@
-"""C0 interface around the unchanged v22 role-gated Action-Query core."""
-import os,json,re,math,hashlib,contextlib
-from pathlib import Path
+"""GUI-PRISM feature bank, dependent field queries and hybrid action decoding."""
+import re
 import torch
 from torch import nn
 from torch.nn import functional as F
-from encoder import FrozenC0,ab,common
+from encoder import PrismEncoder, adapter_cpu
+import common
 from latent_core import insert_slots,alignment_loss
 from structured_head import ACTIONS,TEXT_TYPES,MANDATORY_POINT,OPTIONAL_POINT
-from qwen3_gui_agent.lm_action_query_policy import LMActionQueryPolicy
-R=Path(__file__).resolve().parent
+from qwen3_gui_agent.lm_action_query_policy import FieldQueries
 
-class V22Head(nn.Module):
+class PrismHead(nn.Module):
  def __init__(self,c):
   super().__init__();h=c['head'];self.enums=c['enums'];d=h['hidden_dim']
-  os.environ['LARA_ACTION_QUERY_CONTEXT_SOURCES']='reasoning,boundary,action,visual'
-  self.core=LMActionQueryPolicy(input_dim=4096,action_type_count=len(ACTIONS),terminate_count=3,
+  self.core=FieldQueries(input_dim=4096,action_type_count=len(ACTIONS),terminate_count=3,
    hidden_dim=d,num_heads=h['heads'],coord_bins=h['coord_bins'],layer_count=8,dropout=0,
-   teacher_forcing_ratio=c['v22_teacher_forcing_ratio'],interaction_mode='independent',layer_mix_mode='shared',
-   context_role_mode='role_gated',latent_role_layout='all_reasoning',router_mode='none',coordinate_prior_mode='none',
-   role_projection_mode='independent_residual',residual_router_mode='action_to_visual',
+   teacher_forcing_ratio=c['teacher_forcing_ratio'],
    role_adapter_dim=512,action_adapter_dim=4096,residual_gate_init=-2.,
    pointer_action_indices=[i for i,k in enumerate(ACTIONS) if k in MANDATORY_POINT|OPTIONAL_POINT])
   self.action_slots=nn.Parameter(torch.randn(6,4096)*.02)
@@ -35,14 +31,14 @@ class V22Head(nn.Module):
    target_patch_grid_sizes=[(hh,ww)],context_states=ctx,context_mask=torch.ones(ctx.shape[:2],device=h.device,dtype=torch.bool),context_role_ids=roles,return_role_ids=True)
   return dict(memory=mem,memory_mask=mask,memory_role_ids=role),h[:,plen:plen+8]
  def query(self,layers,memory,role):
-  q=self.core.mix_hidden_layers(layers,role=role)[:,-1]
+  q=self.core.mix_hidden_layers(layers)[:,-1]
   state=self.core.decode_state(q,**memory,query_role=role)
   return q,state
 
-class Model(nn.Module):
+class GUIPrism(nn.Module):
  def __init__(self,c,out,rank,stage):
-  super().__init__();self.c=c;self.stage=stage;self.enc=FrozenC0(c,out,rank);self.policy=self.enc.policy
-  torch.manual_seed(c['seed']+99);self.head=V22Head(c).to(self.enc.device)
+  super().__init__();self.c=c;self.stage=stage;self.enc=PrismEncoder(c,out,rank);self.policy=self.enc.policy
+  torch.manual_seed(c['seed']+99);self.head=PrismHead(c).to(self.enc.device)
   self.set_stage(stage)
  def set_stage(self,stage):
   self.stage=stage
@@ -78,7 +74,7 @@ class Model(nn.Module):
    self.policy.slot_start=None
    if handle is not None:handle.remove()
  def query_text(self,kind='Click',axis='type',x=0):
-  text,_=common.target(dict(action=dict(action_type=kind,value='None',point_2d=[0,0])),'A')
+  text=common.target(dict(action=dict(action_type=kind,value='None',point_2d=[0,0])))
   m=re.search(r'"action_type"\s*:\s*"',text);assert m
   if axis=='type':return text[:m.end()]
   m=re.search(r'"point_2d"\s*:\s*\[',text);assert m
@@ -89,12 +85,13 @@ class Model(nn.Module):
   h,_=self.states(inp,plen,action_slots=True,grad=self.training)
   memory,latent=self.head.memory(h,inp,plen,self.enc)
   qt,st=self.head.query(self.query_forward(inp,plen,self.query_text()),memory,'type')
-  typ,_=self.head.core.classify_action_type(st)
+  typ=self.head.core.action_type_head(st)
   typ,pointer,gates=self.head.core.fuse_action_type_residual(query_state=qt,**memory,action_type_logits=typ)
   predicted=typ.detach().argmax(-1)
   teacher=predicted.new_tensor([ACTIONS.index(gold['action_type'])]) if gold else None
   cond=self.head.core.training_condition(teacher,predicted)
   kind=forced_type if forced_type is not None else ACTIONS[int(cond[0])]
+  # The predicted operation conditions both coordinate queries. Y also uses the initial X estimate.
   qx,sx=self.head.query(self.query_forward(inp,plen,self.query_text(kind,'x')),memory,'x')
   x=self.head.core.x_head(sx)
   px=x.detach().argmax(-1)
@@ -145,7 +142,7 @@ class Model(nn.Module):
   value=None if kind in TEXT_TYPES else self.head.enums[kind][int(out['values'][kind][0].argmax())]
   return dict(action_type=kind,value=value,point_2d=point if use else 'None')
 def state(mod):
- return dict(adapter=ab.adapter_cpu(mod.policy.model),latent=mod.policy.latent_embeddings.detach().cpu().clone(),head={k:v.detach().cpu().clone() for k,v in mod.head.state_dict().items()})
+ return dict(adapter=adapter_cpu(mod.policy.model),latent=mod.policy.latent_embeddings.detach().cpu().clone(),head={k:v.detach().cpu().clone() for k,v in mod.head.state_dict().items()})
 def restore(mod,p):
  from peft import set_peft_model_state_dict
  set_peft_model_state_dict(mod.policy.model,p['adapter'])
