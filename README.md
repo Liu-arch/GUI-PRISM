@@ -54,3 +54,14 @@ Inputs are JSONL records with `id`, `image` and `instruction` (or `user`). Image
 - Supplemental records require `coordinate_only: true`, `point_2d: [x,y]` and a grounding `mode`. Repeat records in the input JSONL to express the desired sampling schedule.
 
 The original datasets are not bundled. Keep their train/test splits separate. Configuration files expose image budgets and loss weights.
+
+## Citation
+
+```bibtex
+@article{liu2026gui,
+  title={GUI-PRISM: Efficient Action Decoding for GUI Agents},
+  author={Liu, Enqi and Gao, Zhi and Liu, Liu and Fan, Lifeng and Pan, Liyuan},
+  journal={arXiv preprint arXiv:2611.32097},
+  year={2026}
+}
+```
